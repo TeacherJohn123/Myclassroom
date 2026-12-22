@@ -103,7 +103,18 @@
     <!-- 分頁 1：每日聯絡簿 -->
     <section id="tab-contactbook" class="tab-content active space-y-4 md:space-y-6">
       <h2 class="text-xl md:text-2xl font-bold border-b pb-2 text-slate-800">📖 每日聯絡簿系統</h2>
-      
+
+      <!-- 班級行事曆快速登錄：不用切換到行事曆分頁 -->
+      <div class="bg-amber-50 p-4 md:p-5 rounded-xl shadow-sm border-2 border-amber-200 interactive-control">
+        <div class="flex flex-col lg:flex-row gap-3 lg:items-center">
+          <label class="font-bold text-amber-900 text-base md:text-lg whitespace-nowrap">📅 班級行事曆登錄：</label>
+          <input type="date" id="quickEventDate" onchange="this.dataset.manual='1'" class="w-full lg:w-auto border border-amber-300 rounded-lg p-2 md:p-2.5 text-base font-bold focus:ring-2 focus:ring-amber-500 outline-none bg-white" />
+          <input type="text" id="quickEventTitle" placeholder="輸入行事內容（例如：班會課與健檢），按 Enter 或登錄" onkeydown="if (event.key === 'Enter') { event.preventDefault(); addQuickCalendarEvent(); }" class="flex-1 w-full border border-amber-300 rounded-lg p-2 md:p-2.5 text-base md:text-lg font-bold focus:ring-2 focus:ring-amber-500 outline-none bg-white" />
+          <button onclick="addQuickCalendarEvent()" class="w-full lg:w-auto bg-amber-600 hover:bg-amber-700 text-white px-6 py-2 md:py-2.5 rounded-lg text-base font-bold shadow transition whitespace-nowrap">➕ 登錄</button>
+        </div>
+        <p class="text-xs text-amber-800 mt-2">日期預設跟著下方聯絡簿的日期，也可以改成其他日期登錄未來的行事。</p>
+      </div>
+
       <div class="bg-white p-4 md:p-6 rounded-xl shadow-sm border border-gray-200">
         <div class="flex flex-col sm:flex-row gap-3 sm:gap-4 sm:items-center mb-4 md:mb-6 interactive-control">
           <label class="font-bold text-gray-700 text-base md:text-lg whitespace-nowrap">日期選擇：</label>
@@ -154,12 +165,6 @@
         </div>
       </div>
 
-      <div class="bg-white p-4 md:p-6 rounded-xl shadow-sm border border-gray-200 interactive-control">
-        <h3 class="font-bold text-base md:text-lg mb-3 md:mb-4 text-gray-800 flex items-center gap-2">🗂️ 歷程紀錄選單</h3>
-        <div id="cbHistoryList" class="divide-y divide-gray-100">
-          <p class="text-gray-400 text-sm">目前沒有歷史紀錄</p>
-        </div>
-      </div>
     </section>
 
     <!-- 分頁 2：請假遲到 -->
@@ -1136,6 +1141,9 @@
     function loadContactBookForDate() {
       const currentDate = document.getElementById('cbDate').value;
       if (!currentDate) return;
+      // 行事曆快速登錄的日期預設跟著聯絡簿日期（手動改過則保留）。
+      const quickEventDate = document.getElementById('quickEventDate');
+      if (quickEventDate && quickEventDate.dataset.manual !== '1') quickEventDate.value = currentDate;
       const textarea = document.getElementById('cbContent');
       const displayDiv = document.getElementById('cbContentReadOnlyDisplay');
 
@@ -1440,6 +1448,8 @@
 
     function renderHistoryList() {
       const listContainer = document.getElementById('cbHistoryList');
+      // 歷程紀錄選單已移除呈現；紀錄仍保存在雲端，選日期即可查看當天聯絡簿。
+      if (!listContainer) return;
       const records = appState.contactBooks || [];
       if (records.length === 0) { listContainer.innerHTML = '<p class="text-gray-400 text-sm">目前沒有歷史紀錄</p>'; return; }
 
@@ -1599,6 +1609,35 @@
     }
 
     // ----------------- 行事曆邏輯 -----------------
+    // 在每日聯絡簿系統上方直接登錄一筆班級行事曆事件。
+    function addQuickCalendarEvent() {
+      const dateInput = document.getElementById('quickEventDate');
+      const titleInput = document.getElementById('quickEventTitle');
+      const date = (dateInput && dateInput.value) || document.getElementById('cbDate').value;
+      const title = titleInput ? titleInput.value.trim() : '';
+      if (!date) { alert('請先選擇行事曆日期！'); return; }
+      if (!title) { alert('請輸入行事內容！'); if (titleInput) titleInput.focus(); return; }
+
+      if (!appState.calendarEvents) appState.calendarEvents = [];
+      if (appState.calendarEvents.some(e => e.date === date && e.title === title)) {
+        alert(`⚠️ ${date}「${title}」已經登錄過了！`);
+        return;
+      }
+
+      appState.calendarEvents.push({ id: 'evt_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4), date, title, completed: false });
+      appState.calendarEvents.sort((a, b) => a.date.localeCompare(b.date));
+      saveStateToCloud();
+
+      if (titleInput) titleInput.value = '';
+      if (dateInput) {
+        delete dateInput.dataset.manual;
+        dateInput.value = document.getElementById('cbDate').value;
+      }
+      renderCalendarList();
+      checkTodayEvents();
+      alert(`✅ 已登錄行事曆：${date} ${title}`);
+    }
+
     function importBatchCalendar() {
       const rawText = document.getElementById('batchCalendarInput').value.trim();
       if (!rawText) { alert('請填寫行事曆內容！'); return; }

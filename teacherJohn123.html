@@ -167,6 +167,15 @@
         </div>
       </div>
 
+      <!-- 未來七日行事曆：從聯絡簿日期的隔天起算 -->
+      <div class="bg-white p-4 md:p-6 rounded-xl shadow-sm border border-gray-200">
+        <h3 class="font-bold text-base md:text-lg mb-1 text-gray-800 flex items-center gap-2">📅 未來七日行事曆</h3>
+        <p class="text-xs text-gray-500 mb-3 md:mb-4">從聯絡簿日期的隔天起，列出接下來七天的行事曆事項。</p>
+        <div id="nextSevenDaysList" class="divide-y divide-gray-100">
+          <p class="text-gray-400 text-sm py-2">載入中…</p>
+        </div>
+      </div>
+
     </section>
 
     <!-- 分頁 2：請假遲到 -->
@@ -1233,6 +1242,46 @@
       } else {
         eventsBox.classList.add('hidden');
       }
+      renderNextSevenDays();
+    }
+
+    // 未來七日行事曆：從聯絡簿日期的隔天起，列出接下來七天。
+    function renderNextSevenDays() {
+      const listContainer = document.getElementById('nextSevenDaysList');
+      if (!listContainer) return;
+      const baseDateStr = document.getElementById('cbDate').value || getLocalDateString();
+      const [year, month, day] = baseDateStr.split('-').map(Number);
+      if (!year || !month || !day) return;
+      const events = appState.calendarEvents || [];
+      const weekDays = ['日', '一', '二', '三', '四', '五', '六'];
+      const escapeHtml = (text) => String(text)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+      const rows = [];
+      for (let offset = 1; offset <= 7; offset++) {
+        const date = new Date(year, month - 1, day + offset);
+        const dateStr = getLocalDateString(date);
+        const relativeLabel = offset === 1 ? '明天' : (offset === 2 ? '後天' : '');
+        const dayEvents = events.filter(e => e.date === dateStr);
+        const itemsHtml = dayEvents.length > 0
+          ? `<ul class="space-y-1.5">${dayEvents.map(e => `
+              <li class="flex items-center gap-2.5">
+                <input type="checkbox" ${e.completed ? 'checked' : ''} onchange="toggleEventCompletion('${e.id}', this.checked)" class="w-5 h-5 text-amber-600 rounded cursor-pointer interactive-control border-amber-400 shrink-0">
+                <span class="font-bold text-gray-800 ${e.completed ? 'line-through text-gray-400' : ''}">${escapeHtml(e.title)}</span>
+              </li>`).join('')}
+            </ul>`
+          : '<p class="text-gray-400 text-sm">無行事曆事項</p>';
+        rows.push(`
+          <div class="py-3 flex flex-col sm:flex-row gap-1.5 sm:gap-4">
+            <div class="sm:w-36 shrink-0">
+              <span class="font-bold text-amber-700">${date.getMonth() + 1}月${date.getDate()}日（週${weekDays[date.getDay()]}）</span>
+              ${relativeLabel ? `<span class="ml-1 text-xs font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">${relativeLabel}</span>` : ''}
+            </div>
+            <div class="flex-1">${itemsHtml}</div>
+          </div>`);
+      }
+      listContainer.innerHTML = rows.join('');
     }
 
     function toggleEventCompletion(id, isCompleted) {

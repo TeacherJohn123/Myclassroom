@@ -108,7 +108,7 @@
         <div class="flex flex-col sm:flex-row gap-3 sm:gap-4 sm:items-center mb-4 md:mb-6 interactive-control">
           <label class="font-bold text-gray-700 text-base md:text-lg whitespace-nowrap">日期選擇：</label>
           <input type="date" id="cbDate" onchange="onDateChange()" class="w-full sm:w-auto border rounded-lg p-2 md:p-2.5 text-base md:text-lg font-bold focus:ring-2 focus:ring-blue-500 outline-none bg-gray-50" />
-          <button onclick="setTodayDate()" class="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 md:py-2.5 rounded-lg text-sm md:text-base font-bold transition">
+          <button onclick="setTodayDate(true)" class="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 md:py-2.5 rounded-lg text-sm md:text-base font-bold transition">
             📅 套用今天日期
           </button>
         </div>
@@ -140,7 +140,7 @@
 
         <div class="mb-4 md:mb-6">
           <label class="block font-bold text-gray-800 text-lg md:text-xl mb-2">聯絡事項與回家作業：</label>
-          <textarea id="cbContent" oninput="autoExpandTextarea(this)" class="auto-expand w-full border-2 border-gray-300 rounded-xl p-3 md:p-4 focus:ring-4 focus:ring-blue-400 outline-none text-2xl sm:text-5xl-custom font-bold text-gray-900" placeholder="點擊帶入預設範本，或直接在此輸入..."></textarea>
+          <textarea id="cbContent" oninput="autoExpandTextarea(this); markContactBookDirty();" class="auto-expand w-full border-2 border-gray-300 rounded-xl p-3 md:p-4 focus:ring-4 focus:ring-blue-400 outline-none text-2xl sm:text-5xl-custom font-bold text-gray-900" placeholder="點擊帶入預設範本，或直接在此輸入..."></textarea>
           <div id="cbContentReadOnlyDisplay" class="hidden text-2xl sm:text-5xl-custom font-bold text-gray-900 whitespace-pre-wrap p-3 md:p-4 bg-gray-50 border rounded-xl"></div>
         </div>
 
@@ -1114,48 +1114,73 @@
     }
 
     // ----------------- 聯絡簿邏輯 -----------------
-    function setTodayDate() {
-      const today = new Date();
-      const dateStr = today.toISOString().split('T')[0];
-      if (!document.getElementById('cbDate').value) document.getElementById('cbDate').value = dateStr;
-      
+    // 聯絡簿事項只屬於寫入的當天：切換到尚無紀錄的日期時必須清空，
+    // 不能把前一日期的事項帶過去，否則按儲存就會登錄到錯誤的日期。
+    let contactBookLoadedDate = null;
+    let contactBookDirty = false;
+
+    function markContactBookDirty() {
+      contactBookDirty = true;
+    }
+
+    function getLocalDateString(date = new Date()) {
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+    }
+
+    function confirmDiscardContactBookChanges(targetDate) {
+      if (!contactBookDirty || contactBookLoadedDate === targetDate) return true;
+      return confirm('目前聯絡簿有尚未儲存的修改，切換日期後將不會保留。確定要切換嗎？');
+    }
+
+    function loadContactBookForDate() {
       const currentDate = document.getElementById('cbDate').value;
-      const records = appState.contactBooks || [];
-      const currentRecord = records.find(r => r.date === currentDate);
-      
+      if (!currentDate) return;
       const textarea = document.getElementById('cbContent');
       const displayDiv = document.getElementById('cbContentReadOnlyDisplay');
 
-      if (currentRecord) {
-        textarea.value = currentRecord.content;
-        if (displayDiv) displayDiv.innerText = currentRecord.content;
-      } else {
-        updateHeaderDate();
+      // 同一日期正在編輯、尚未儲存時，雲端同步不能覆寫或清空內容。
+      if (!(contactBookDirty && contactBookLoadedDate === currentDate)) {
+        const records = appState.contactBooks || [];
+        const currentRecord = records.find(r => r.date === currentDate);
+        if (currentRecord) {
+          textarea.value = currentRecord.content;
+          if (displayDiv) displayDiv.innerText = currentRecord.content;
+        } else {
+          // 該日期尚無紀錄：先清空前一日期的事項，再補上新日期標題。
+          textarea.value = '';
+          if (displayDiv) displayDiv.innerText = '';
+          updateHeaderDate();
+        }
+        contactBookLoadedDate = currentDate;
+        contactBookDirty = false;
       }
 
       autoExpandTextarea(textarea);
       checkTodayEvents();
       loadDutyStudents();
-      if(typeof renderSchedule === 'function') renderSchedule();
+      if (typeof renderSchedule === 'function') renderSchedule();
+    }
+
+    function setTodayDate(force = false) {
+      const dateInput = document.getElementById('cbDate');
+      if (force || !dateInput.value) {
+        const todayStr = getLocalDateString();
+        if (force && !confirmDiscardContactBookChanges(todayStr)) return;
+        dateInput.value = todayStr;
+      }
+      loadContactBookForDate();
     }
 
     function onDateChange() {
-      const currentDate = document.getElementById('cbDate').value;
-      const records = appState.contactBooks || [];
-      const currentRecord = records.find(r => r.date === currentDate);
-      const textarea = document.getElementById('cbContent');
-      const displayDiv = document.getElementById('cbContentReadOnlyDisplay');
-
-      if (currentRecord) {
-        textarea.value = currentRecord.content;
-        if (displayDiv) displayDiv.innerText = currentRecord.content;
-      } else {
-        updateHeaderDate();
+      const dateInput = document.getElementById('cbDate');
+      const currentDate = dateInput.value;
+      if (!currentDate) return;
+      if (!confirmDiscardContactBookChanges(currentDate)) {
+        dateInput.value = contactBookLoadedDate || '';
+        return;
       }
-      autoExpandTextarea(textarea);
-      checkTodayEvents();
-      loadDutyStudents();
-      if(typeof renderSchedule === 'function') renderSchedule();
+      loadContactBookForDate();
     }
 
     function updateHeaderDate() {
@@ -1391,6 +1416,7 @@
     function insertTemplate() {
       const textarea = document.getElementById('cbContent');
       textarea.value += "\n1. 國\n2. 數";
+      markContactBookDirty();
       autoExpandTextarea(textarea);
     }
 
@@ -1406,6 +1432,8 @@
       if (existingIndex >= 0) appState.contactBooks[existingIndex] = newEntry;
       else appState.contactBooks.unshift(newEntry);
 
+      contactBookLoadedDate = date;
+      contactBookDirty = false;
       saveStateToCloud();
       alert(`✅ ${date} 聯絡簿已成功儲存至雲端！`);
     }
@@ -1429,9 +1457,12 @@
     function loadRecord(date) {
       const record = (appState.contactBooks || []).find(r => r.date === date);
       if (record) {
+        if (!confirmDiscardContactBookChanges(record.date)) return;
         document.getElementById('cbDate').value = record.date;
         const textarea = document.getElementById('cbContent');
         textarea.value = record.content;
+        contactBookLoadedDate = record.date;
+        contactBookDirty = false;
         checkTodayEvents();
         loadDutyStudents();
         autoExpandTextarea(textarea);

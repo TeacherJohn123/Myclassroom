@@ -170,7 +170,7 @@
       <!-- 未來七日行事曆：從聯絡簿日期的隔天起算 -->
       <div class="bg-white p-4 md:p-6 rounded-xl shadow-sm border border-gray-200">
         <h3 class="font-bold text-base md:text-lg mb-1 text-gray-800 flex items-center gap-2">📅 未來七日行事曆</h3>
-        <p class="text-xs text-gray-500 mb-3 md:mb-4">從聯絡簿日期的隔天起，列出接下來七天的行事曆事項。</p>
+        <p class="text-xs text-gray-500 mb-3 md:mb-4">從聯絡簿日期的隔天起，列出接下來七天的行事曆事項；按「✏️ 修改」可直接更改內容和日期。</p>
         <div id="nextSevenDaysList" class="divide-y divide-gray-100">
           <p class="text-gray-400 text-sm py-2">載入中…</p>
         </div>
@@ -1245,6 +1245,37 @@
       renderNextSevenDays();
     }
 
+    // 未來七日清單裡正在修改的事項（一次一筆）。
+    let editingNextSevenEventId = null;
+
+    function startEditNextSevenEvent(id) {
+      editingNextSevenEventId = id;
+      renderNextSevenDays();
+      const titleInput = document.getElementById('editNextSevenTitle');
+      if (titleInput) { titleInput.focus(); titleInput.select(); }
+    }
+
+    function cancelEditNextSevenEvent() {
+      editingNextSevenEventId = null;
+      renderNextSevenDays();
+    }
+
+    function saveEditNextSevenEvent(id) {
+      const evt = (appState.calendarEvents || []).find(e => e.id === id);
+      if (!evt) { editingNextSevenEventId = null; renderNextSevenDays(); return; }
+      const newDate = document.getElementById('editNextSevenDate').value;
+      const newTitle = document.getElementById('editNextSevenTitle').value.trim();
+      if (!newDate || !newTitle) { alert('日期和行事內容都要填寫喔！'); return; }
+      const duplicated = appState.calendarEvents.some(e => e.id !== id && e.date === newDate && e.title === newTitle);
+      if (duplicated) { alert('那一天已經有相同內容的行事了，沒有重複登錄。'); return; }
+      evt.date = newDate;
+      evt.title = newTitle;
+      editingNextSevenEventId = null;
+      saveStateToCloud();
+      checkTodayEvents();
+      if (typeof renderCalendarList === 'function') renderCalendarList();
+    }
+
     // 未來七日行事曆：從聯絡簿日期的隔天起，列出接下來七天。
     function renderNextSevenDays() {
       const listContainer = document.getElementById('nextSevenDaysList');
@@ -1258,6 +1289,32 @@
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
+      // 雲端同步重新渲染時，保留正在修改的內容，不要洗掉。
+      const draftTitleInput = document.getElementById('editNextSevenTitle');
+      const draftDateInput = document.getElementById('editNextSevenDate');
+      const draftTitle = draftTitleInput ? draftTitleInput.value : null;
+      const draftDate = draftDateInput ? draftDateInput.value : null;
+
+      const renderItem = (e) => {
+        if (e.id === editingNextSevenEventId) {
+          return `
+              <li class="flex flex-col sm:flex-row sm:items-center gap-2 interactive-control">
+                <input type="date" id="editNextSevenDate" value="${escapeHtml(draftDate || e.date)}" class="border border-amber-300 rounded-lg px-2 py-1.5 text-sm font-bold text-gray-800 focus:ring-2 focus:ring-amber-400 outline-none">
+                <input type="text" id="editNextSevenTitle" value="${escapeHtml(draftTitle !== null ? draftTitle : e.title)}" onkeydown="if(event.key==='Enter') saveEditNextSevenEvent('${e.id}')" class="flex-1 border border-amber-300 rounded-lg px-2 py-1.5 font-bold text-gray-800 focus:ring-2 focus:ring-amber-400 outline-none">
+                <div class="flex gap-2 shrink-0">
+                  <button onclick="saveEditNextSevenEvent('${e.id}')" class="bg-green-600 hover:bg-green-700 text-white text-sm font-bold px-3 py-1.5 rounded-lg transition">💾 儲存</button>
+                  <button onclick="cancelEditNextSevenEvent()" class="bg-gray-100 hover:bg-gray-200 text-gray-700 text-sm font-bold px-3 py-1.5 rounded-lg transition">取消</button>
+                </div>
+              </li>`;
+        }
+        return `
+              <li class="flex items-center gap-2.5">
+                <input type="checkbox" ${e.completed ? 'checked' : ''} onchange="toggleEventCompletion('${e.id}', this.checked)" class="w-5 h-5 text-amber-600 rounded cursor-pointer interactive-control border-amber-400 shrink-0">
+                <span class="flex-1 font-bold text-gray-800 ${e.completed ? 'line-through text-gray-400' : ''}">${escapeHtml(e.title)}</span>
+                <button onclick="startEditNextSevenEvent('${e.id}')" title="修改內容和日期" class="interactive-control shrink-0 text-sm bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold px-2.5 py-1 rounded-lg transition">✏️ 修改</button>
+              </li>`;
+      };
+
       const rows = [];
       for (let offset = 1; offset <= 7; offset++) {
         const date = new Date(year, month - 1, day + offset);
@@ -1265,11 +1322,7 @@
         const relativeLabel = offset === 1 ? '明天' : (offset === 2 ? '後天' : '');
         const dayEvents = events.filter(e => e.date === dateStr);
         const itemsHtml = dayEvents.length > 0
-          ? `<ul class="space-y-1.5">${dayEvents.map(e => `
-              <li class="flex items-center gap-2.5">
-                <input type="checkbox" ${e.completed ? 'checked' : ''} onchange="toggleEventCompletion('${e.id}', this.checked)" class="w-5 h-5 text-amber-600 rounded cursor-pointer interactive-control border-amber-400 shrink-0">
-                <span class="font-bold text-gray-800 ${e.completed ? 'line-through text-gray-400' : ''}">${escapeHtml(e.title)}</span>
-              </li>`).join('')}
+          ? `<ul class="space-y-1.5">${dayEvents.map(renderItem).join('')}
             </ul>`
           : '<p class="text-gray-400 text-sm">無行事曆事項</p>';
         rows.push(`

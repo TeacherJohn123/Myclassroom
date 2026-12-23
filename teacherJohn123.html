@@ -1014,6 +1014,7 @@
     let currentSeatingTag = '班級座位';
     const isNoticeMode = urlParams.get('mode') === 'notice';
     let expandedMonths = new Set();
+    let calendarMonthsInitialized = false;
 
     window.onload = function() {
       if (isNoticeMode) {
@@ -1783,6 +1784,14 @@
       alert(`🎉 成功新增/匯入 ${count} 筆行程事件！`);
     }
 
+    // 月份區塊展開時占滿整列，收合時回到區塊大小。
+    function toggleMonthBlock(detailsEl, monthStr) {
+      if (detailsEl.open) expandedMonths.add(monthStr);
+      else expandedMonths.delete(monthStr);
+      detailsEl.classList.toggle('sm:col-span-2', detailsEl.open);
+      detailsEl.classList.toggle('lg:col-span-3', detailsEl.open);
+    }
+
     function renderCalendarList() {
       const events = appState.calendarEvents || [];
       document.getElementById('eventCount').innerText = `共 ${events.length} 筆事件`;
@@ -1794,37 +1803,47 @@
         return; 
       }
 
-      listContainer.className = "space-y-3";
+      // 每個月一個區塊，點選再展開；本月先展開，其他月份收合。
+      listContainer.className = "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 items-start";
 
       const groupedEvents = {};
       events.forEach(evt => {
-        const monthStr = evt.date.substring(0, 7); 
+        const monthStr = evt.date.substring(0, 7);
         if (!groupedEvents[monthStr]) groupedEvents[monthStr] = [];
         groupedEvents[monthStr].push(evt);
       });
 
       const sortedMonths = Object.keys(groupedEvents).sort();
+      const currentMonthStr = getLocalDateString().substring(0, 7);
 
-      if (expandedMonths.size === 0 && sortedMonths.length > 0) {
-        expandedMonths.add(sortedMonths[0]);
+      if (!calendarMonthsInitialized && sortedMonths.length > 0) {
+        calendarMonthsInitialized = true;
+        const defaultMonth = sortedMonths.includes(currentMonthStr)
+          ? currentMonthStr
+          : (sortedMonths.find(m => m > currentMonthStr) || sortedMonths[sortedMonths.length - 1]);
+        expandedMonths.add(defaultMonth);
       }
 
       listContainer.innerHTML = sortedMonths.map(monthStr => {
-        const monthEvents = groupedEvents[monthStr];
+        const monthEvents = [...groupedEvents[monthStr]].sort((a, b) => a.date.localeCompare(b.date));
         const isOpen = expandedMonths.has(monthStr) ? 'open' : '';
-        
+        const spanClass = isOpen ? 'sm:col-span-2 lg:col-span-3' : '';
+        const isCurrentMonth = monthStr === currentMonthStr;
+        const [monthYear, monthNum] = monthStr.split('-');
+
         return `
-          <details ${isOpen} 
-            ontoggle="if(this.open) expandedMonths.add('${monthStr}'); else expandedMonths.delete('${monthStr}');" 
-            class="border border-gray-200 rounded-xl bg-white overflow-hidden group shadow-sm">
-            
-            <summary class="bg-slate-50 hover:bg-slate-100 cursor-pointer p-3 font-bold text-slate-800 list-none flex justify-between items-center transition select-none [&::-webkit-details-marker]:hidden">
-              <div class="flex items-center gap-2">
-                <span class="text-lg">🗓️</span>
-                <span>${monthStr.replace('-', ' 年 ')} 月</span>
-                <span class="text-xs bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full">${monthEvents.length} 筆</span>
+          <details ${isOpen}
+            ontoggle="toggleMonthBlock(this, '${monthStr}')"
+            class="border ${isCurrentMonth ? 'border-amber-300' : 'border-gray-200'} rounded-xl bg-white overflow-hidden group shadow-sm ${spanClass}">
+
+            <summary class="${isCurrentMonth ? 'bg-amber-50 hover:bg-amber-100' : 'bg-slate-50 hover:bg-slate-100'} cursor-pointer p-4 font-bold text-slate-800 list-none flex justify-between items-center transition select-none [&::-webkit-details-marker]:hidden">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-xl">🗓️</span>
+                <span class="text-lg">${monthYear} 年 ${parseInt(monthNum, 10)} 月</span>
+                ${isCurrentMonth ? '<span class="text-xs bg-amber-500 text-white px-2 py-0.5 rounded-full">本月</span>' : ''}
+                <span class="text-xs bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full">${monthEvents.length} 件事情</span>
               </div>
-              <span class="text-slate-400 group-open:rotate-180 transition-transform duration-300">▼</span>
+              <span class="text-slate-400 group-open:rotate-180 transition-transform duration-300 shrink-0">▼</span>
             </summary>
             
             <div class="divide-y divide-gray-100 p-1 bg-white">

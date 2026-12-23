@@ -604,6 +604,52 @@
           </table>
         </div>
       </div>
+
+      <!-- 違規提醒登記表：提醒滿 5 次換算當一天值日生 -->
+      <div class="bg-white p-4 md:p-6 rounded-xl shadow-sm border border-amber-200 space-y-4">
+        <div>
+          <h3 class="font-bold text-lg text-gray-800 flex items-center gap-2">⚠️ 違規提醒登記表</h3>
+          <p class="text-xs text-gray-500 mt-1">登記一次提醒累積 1 次；提醒滿 5 次，自動列入待補值日生名單（當一天值日生），安排值日生時再選日期。</p>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 interactive-control">
+          <div>
+            <label class="block text-xs font-bold text-gray-600 mb-1">選擇學生：</label>
+            <select id="reminderStudentSelect" class="w-full border rounded-lg p-2.5 text-sm font-medium focus:ring-2 focus:ring-amber-500 outline-none bg-amber-50/50 border-amber-200">
+              <option value="">-- 請選擇學生 --</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-gray-600 mb-1">備註說明：</label>
+            <input type="text" id="reminderNote" class="w-full border rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-amber-500 outline-none" placeholder="例如：走廊奔跑提醒、樓梯嬉戲提醒..." />
+          </div>
+          <div class="flex items-end">
+            <button onclick="saveCorridorReminder()" class="w-full bg-amber-500 hover:bg-amber-600 text-white font-bold py-2.5 rounded-lg text-sm shadow transition">⚠️ 登記提醒 +1</button>
+          </div>
+        </div>
+        <div class="overflow-x-auto pb-2">
+          <table class="w-full min-w-[420px] text-left text-sm text-gray-600 border-collapse">
+            <thead class="bg-amber-50 text-amber-800 text-xs uppercase font-bold border-b border-amber-200">
+              <tr>
+                <th class="p-3">座號 / 姓名</th>
+                <th class="p-3 text-center">⚠️ 提醒次數</th>
+                <th class="p-3 text-center">進度</th>
+                <th class="p-3 text-center">待補值日生</th>
+              </tr>
+            </thead>
+            <tbody id="corridorReminderStatsTable" class="divide-y divide-gray-100 font-medium">
+              <tr>
+                <td colspan="4" class="p-4 text-center text-gray-400 text-sm">尚未建立學生資料。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div>
+          <h4 class="font-bold text-sm text-gray-800 mb-1">📋 提醒登記紀錄</h4>
+          <div id="corridorReminderList" class="divide-y divide-gray-100 max-h-[260px] overflow-y-auto pr-1">
+            <p class="text-gray-400 text-sm py-2">目前尚無違規提醒紀錄。</p>
+          </div>
+        </div>
+      </div>
     </section>
 
     <!-- 分頁 6：班級行事曆 -->
@@ -1041,6 +1087,7 @@
         appState.todoTasks = ensureArray(appState.todoTasks);
         appState.attendanceLogs = ensureArray(appState.attendanceLogs);
         appState.corridorLogs = ensureArray(appState.corridorLogs);
+        appState.corridorReminderLogs = ensureArray(appState.corridorReminderLogs);
         appState.pointLogs = ensureArray(appState.pointLogs);
         appState.classPointLogs = ensureArray(appState.classPointLogs);
         appState.rewards = ensureArray(appState.rewards);
@@ -1080,6 +1127,8 @@
         renderCorridorStudentOptions();
         renderCorridorList();
         renderCorridorStatsTable();
+        renderCorridorReminderList();
+        renderCorridorReminderStatsTable();
 
         renderSchedule();
 
@@ -1414,7 +1463,7 @@
 
       students.forEach(s => {
         const fullName = `${s.seatNo} ${s.name}`;
-        const servedDaysExcludingToday = { late: 0, beh: 0, corridor: 0 };
+        const servedDaysExcludingToday = { late: 0, beh: 0, corridor: 0, reminder: 0 };
         Object.keys(dutyRoster).forEach(date => {
           if (date === currentDate) return; 
           const assignedStudents = dutyRoster[date] || [];
@@ -1424,6 +1473,7 @@
             if (type === 'late') servedDaysExcludingToday.late++;
             if (type === 'beh') servedDaysExcludingToday.beh++;
             if (type === 'corridor') servedDaysExcludingToday.corridor++;
+            if (type === 'reminder') servedDaysExcludingToday.reminder++;
           }
         });
 
@@ -1431,19 +1481,24 @@
         let pendingLateDays = Math.floor(lateCount / 5) - servedDaysExcludingToday.late;
         let pendingBehDays = ((behaviorDutyMap[s.id] || 0) + (behaviorDutyMap[fullName] || 0)) - servedDaysExcludingToday.beh;
         let pendingCorridorDays = corridorLogs.filter(l => l.studentId === s.id || l.studentName === fullName).reduce((sum, l) => sum + parseInt(l.count || 1), 0) - servedDaysExcludingToday.corridor;
+        const reminderCount = countCorridorReminders(s);
+        let pendingReminderDays = Math.floor(reminderCount / 5) - servedDaysExcludingToday.reminder;
         let remRedeemed = (dutyExemptionCredits[s.id] || 0) + (dutyExemptionCredits[fullName] || 0);
         
         if (remRedeemed > 0 && pendingLateDays > 0) { const sub = Math.min(pendingLateDays, remRedeemed); pendingLateDays -= sub; remRedeemed -= sub; }
         if (remRedeemed > 0 && pendingBehDays > 0) { const sub = Math.min(pendingBehDays, remRedeemed); pendingBehDays -= sub; remRedeemed -= sub; }
         if (remRedeemed > 0 && pendingCorridorDays > 0) { const sub = Math.min(pendingCorridorDays, remRedeemed); pendingCorridorDays -= sub; remRedeemed -= sub; }
+        if (remRedeemed > 0 && pendingReminderDays > 0) { const sub = Math.min(pendingReminderDays, remRedeemed); pendingReminderDays -= sub; remRedeemed -= sub; }
 
         pendingLateDays = Math.max(0, pendingLateDays);
         pendingBehDays = Math.max(0, pendingBehDays);
         pendingCorridorDays = Math.max(0, pendingCorridorDays);
+        pendingReminderDays = Math.max(0, pendingReminderDays);
 
         if (pendingLateDays > 0) penaltyButtonsHTML.push(`<button onclick="quickSelectPenaltyStudent('${fullName}')" class="bg-orange-50 border border-orange-300 text-orange-950 px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1 shadow-sm"><span>⏰ ${fullName} (遲到${lateCount}次)</span><span class="bg-orange-600 text-white text-[10px] px-1.5 py-0.5 rounded-full">欠 ${pendingLateDays} 天</span></button>`);
         if (pendingBehDays > 0) penaltyButtonsHTML.push(`<button onclick="quickSelectPenaltyStudent('${fullName}')" class="bg-rose-50 border border-rose-300 text-rose-950 px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1 shadow-sm"><span>🚨 ${fullName} (行為違規)</span><span class="bg-rose-600 text-white text-[10px] px-1.5 py-0.5 rounded-full">欠 ${pendingBehDays} 天</span></button>`);
         if (pendingCorridorDays > 0) penaltyButtonsHTML.push(`<button onclick="quickSelectPenaltyStudent('${fullName}')" class="bg-purple-50 border border-purple-300 text-purple-950 px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1 shadow-sm"><span>🏃 ${fullName} (走廊奔跑)</span><span class="bg-purple-600 text-white text-[10px] px-1.5 py-0.5 rounded-full">欠 ${pendingCorridorDays} 天</span></button>`);
+        if (pendingReminderDays > 0) penaltyButtonsHTML.push(`<button onclick="quickSelectPenaltyStudent('${fullName}')" class="bg-amber-50 border border-amber-300 text-amber-950 px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1 shadow-sm"><span>⚠️ ${fullName} (違規提醒${reminderCount}次)</span><span class="bg-amber-500 text-white text-[10px] px-1.5 py-0.5 rounded-full">欠 ${pendingReminderDays} 天</span></button>`);
       });
 
       document.getElementById('penaltyDutyList').innerHTML = penaltyButtonsHTML.length === 0 ? '<span class="text-gray-400 text-xs">目前沒有需補當值日生的學生 🎉</span>' : penaltyButtonsHTML.join('');
@@ -1486,7 +1541,7 @@
       selectedNames.forEach(fullName => {
         const student = students.find(s => `${s.seatNo} ${s.name}` === fullName);
         if (student) {
-          const servedDaysExcludingToday = { late: 0, beh: 0, corridor: 0 };
+          const servedDaysExcludingToday = { late: 0, beh: 0, corridor: 0, reminder: 0 };
           Object.keys(dutyRoster).forEach(date => {
             if (date === currentDate) return;
             const assignedStudents = dutyRoster[date] || [];
@@ -1496,6 +1551,7 @@
               if (type === 'late') servedDaysExcludingToday.late++;
               if (type === 'beh') servedDaysExcludingToday.beh++;
               if (type === 'corridor') servedDaysExcludingToday.corridor++;
+              if (type === 'reminder') servedDaysExcludingToday.reminder++;
             }
           });
 
@@ -1503,15 +1559,18 @@
           let pLate = Math.floor(lateCount / 5) - servedDaysExcludingToday.late;
           let pBeh = ((behaviorDutyMap[student.id] || 0) + (behaviorDutyMap[fullName] || 0)) - servedDaysExcludingToday.beh;
           let pCorr = corridorLogs.filter(l => l.studentId === student.id || l.studentName === fullName).reduce((sum, l) => sum + parseInt(l.count || 1), 0) - servedDaysExcludingToday.corridor;
+          let pRem = Math.floor(countCorridorReminders(student) / 5) - servedDaysExcludingToday.reminder;
 
           let remRedeemed = (dutyExemptionCredits[student.id] || 0) + (dutyExemptionCredits[fullName] || 0);
           if (remRedeemed > 0 && pLate > 0) { const s = Math.min(pLate, remRedeemed); pLate -= s; remRedeemed -= s; }
           if (remRedeemed > 0 && pBeh > 0) { const s = Math.min(pBeh, remRedeemed); pBeh -= s; remRedeemed -= s; }
           if (remRedeemed > 0 && pCorr > 0) { const s = Math.min(pCorr, remRedeemed); pCorr -= s; remRedeemed -= s; }
+          if (remRedeemed > 0 && pRem > 0) { const s = Math.min(pRem, remRedeemed); pRem -= s; remRedeemed -= s; }
 
           if (pLate > 0) currentDayTypes[fullName] = 'late';
           else if (pBeh > 0) currentDayTypes[fullName] = 'beh';
           else if (pCorr > 0) currentDayTypes[fullName] = 'corridor';
+          else if (pRem > 0) currentDayTypes[fullName] = 'reminder';
           else currentDayTypes[fullName] = 'normal';
         } else {
           currentDayTypes[fullName] = 'normal';
@@ -1993,9 +2052,15 @@
 
     function renderCorridorStudentOptions() {
       const students = appState.students || [];
-      const select = document.getElementById('corridorStudentSelect');
-      select.innerHTML = students.length === 0 ? '<option value="">-- 請先新增/匯入學生 --</option>' : 
+      const optionsHtml = students.length === 0 ? '<option value="">-- 請先新增/匯入學生 --</option>' :
         '<option value="">-- 請選擇學生 --</option>' + students.map(s => `<option value="${s.id}">${s.seatNo} ${s.name}</option>`).join('');
+      ['corridorStudentSelect', 'reminderStudentSelect'].forEach(selectId => {
+        const select = document.getElementById(selectId);
+        if (!select) return;
+        const currentValue = select.value;
+        select.innerHTML = optionsHtml;
+        if (currentValue && students.some(s => s.id === currentValue)) select.value = currentValue;
+      });
     }
 
     function saveCorridorRecord() {
@@ -2078,6 +2143,101 @@
       }).join('');
     }
 
+    // ----------------- 違規提醒登記邏輯（滿 5 次當一天值日生） -----------------
+    function countCorridorReminders(student) {
+      const fullName = `${student.seatNo} ${student.name}`;
+      return (appState.corridorReminderLogs || []).filter(l => l.studentId === student.id || l.studentName === fullName).length;
+    }
+
+    function saveCorridorReminder() {
+      const studentId = document.getElementById('reminderStudentSelect').value;
+      const note = document.getElementById('reminderNote').value.trim();
+      if (!studentId) { alert('請選擇學生！'); return; }
+      const student = (appState.students || []).find(s => s.id === studentId);
+      if (!student) return;
+
+      if (!appState.corridorReminderLogs) appState.corridorReminderLogs = [];
+      appState.corridorReminderLogs.unshift({
+        id: 'rem_' + Date.now(),
+        studentId: student.id,
+        studentName: `${student.seatNo} ${student.name}`,
+        note,
+        createdAt: getLocalDateString()
+      });
+
+      saveStateToCloud();
+      document.getElementById('reminderNote').value = '';
+      const total = countCorridorReminders(student);
+      if (total % 5 === 0) {
+        alert(`⚠️ ${student.name} 違規提醒已達 ${total} 次，自動列入待補值日生名單（當一天值日生），安排值日生時再選日期！`);
+      } else {
+        alert(`⚠️ 已登記 ${student.name} 違規提醒（累積 ${total} 次，再 ${5 - (total % 5)} 次就當一天值日生）！`);
+      }
+    }
+
+    function deleteCorridorReminder(id) {
+      if (!confirm('確定要刪除這筆違規提醒紀錄嗎？')) return;
+      appState.corridorReminderLogs = (appState.corridorReminderLogs || []).filter(l => l.id !== id);
+      saveStateToCloud();
+    }
+
+    function renderCorridorReminderList() {
+      const logs = appState.corridorReminderLogs || [];
+      const container = document.getElementById('corridorReminderList');
+      if (!container) return;
+      if (logs.length === 0) {
+        container.innerHTML = '<p class="text-gray-400 text-sm py-2">目前尚無違規提醒紀錄。</p>';
+        return;
+      }
+      container.innerHTML = logs.map(l => `
+        <div class="py-2.5 flex justify-between items-center hover:bg-amber-50/50 px-2 rounded text-xs">
+          <div>
+            <div class="flex items-center gap-2 mb-0.5">
+              <span class="font-extrabold text-amber-800 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded">⚠️ 提醒</span>
+              <span class="font-bold text-gray-800 text-sm">${l.studentName}</span>
+            </div>
+            ${l.note ? `<p class="text-gray-500 mt-0.5">備註：${l.note}</p>` : ''}
+            <span class="text-[10px] text-gray-400">登記日期：${l.createdAt}</span>
+          </div>
+          <button onclick="deleteCorridorReminder('${l.id}')" class="text-gray-400 hover:text-red-500 p-2 sm:p-1 interactive-control">✕</button>
+        </div>
+      `).join('');
+    }
+
+    function renderCorridorReminderStatsTable() {
+      const students = appState.students || [];
+      const tbody = document.getElementById('corridorReminderStatsTable');
+      if (!tbody) return;
+      if (students.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="p-4 text-center text-gray-400 text-sm">尚未建立學生資料。</td></tr>';
+        return;
+      }
+      // 已當過的提醒值日生天數（不含今天，安排中不重複扣）
+      const dutyRoster = appState.dutyRoster || {};
+      const dutyTypeRoster = appState.dutyTypeRoster || {};
+      const todayStr = getLocalDateString();
+      tbody.innerHTML = students.map(s => {
+        const fullName = `${s.seatNo} ${s.name}`;
+        const total = countCorridorReminders(s);
+        const progress = total % 5;
+        const dots = '●'.repeat(progress) + '○'.repeat(5 - progress);
+        let servedDays = 0;
+        Object.keys(dutyRoster).forEach(date => {
+          if (date === todayStr) return;
+          if ((dutyRoster[date] || []).includes(fullName) && (dutyTypeRoster[date] || {})[fullName] === 'reminder') servedDays++;
+        });
+        const pendingDays = Math.max(0, Math.floor(total / 5) - servedDays);
+        return `
+          <tr class="hover:bg-amber-50/50 transition">
+            <td class="p-3 font-bold text-gray-800">${s.seatNo} ${s.name}</td>
+            <td class="p-3 text-center ${total > 0 ? 'font-black text-amber-700 text-base' : 'text-gray-300'}">${total} 次</td>
+            <td class="p-3 text-center tracking-widest ${progress > 0 ? 'text-amber-500' : 'text-gray-300'}">${dots}<span class="text-xs text-gray-500 tracking-normal ml-1">${progress}/5</span></td>
+            <td class="p-3 text-center">${pendingDays > 0 ? `<span class="font-black text-white bg-amber-500 px-2.5 py-1 rounded-full text-xs">欠 ${pendingDays} 天</span>` : '<span class="text-gray-300">—</span>'}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
     // ----------------- 榮譽點數邏輯 -----------------
     function renderClassPointsDisplay() {
       document.getElementById('classTotalPointsDisplay').innerHTML = `${appState.classTotalPoints || 0} <span class="text-sm font-bold text-white">分</span>`;
@@ -2149,7 +2309,7 @@
       const dutyTypeRoster = appState.dutyTypeRoster || {};
       const dutyExemptionCredits = appState.dutyExemptionCredits || {};
 
-      const studentCleared = { late: 0, beh: 0, corridor: 0 };
+      const studentCleared = { late: 0, beh: 0, corridor: 0, reminder: 0 };
       Object.keys(dutyRoster).forEach(date => {
         const assignedStudents = dutyRoster[date] || [];
         const types = dutyTypeRoster[date] || {};
@@ -2158,6 +2318,7 @@
           if (type === 'late') studentCleared.late++;
           if (type === 'beh') studentCleared.beh++;
           if (type === 'corridor') studentCleared.corridor++;
+          if (type === 'reminder') studentCleared.reminder++;
         }
       });
 
@@ -2165,9 +2326,10 @@
       const totalLateDays = Math.floor(lateCount / 5);
       const totalBehDays = (behaviorDutyMap[student.id] || 0) + (behaviorDutyMap[fullName] || 0);
       const totalCorridorDays = corridorLogs.filter(l => l.studentId === student.id || l.studentName === fullName).reduce((sum, l) => sum + parseInt(l.count || 1), 0);
+      const totalReminderDays = Math.floor(countCorridorReminders(student) / 5);
 
-      const totalPenaltyDays = totalLateDays + totalBehDays + totalCorridorDays;
-      const clearedCount = studentCleared.late + studentCleared.beh + studentCleared.corridor;
+      const totalPenaltyDays = totalLateDays + totalBehDays + totalCorridorDays + totalReminderDays;
+      const clearedCount = studentCleared.late + studentCleared.beh + studentCleared.corridor + studentCleared.reminder;
       const redeemedDays = (dutyExemptionCredits[student.id] || 0) + (dutyExemptionCredits[fullName] || 0);
       const totalExempted = clearedCount + redeemedDays;
       const pendingPenaltyDays = Math.max(0, totalPenaltyDays - totalExempted);
@@ -2390,10 +2552,12 @@
         reportHTML += students.map(s => {
           const fullName = `${s.seatNo} ${s.name}`;
           const totalCorr = logs.filter(l => l.studentId === s.id || l.studentName === fullName).reduce((sum, l) => sum + parseInt(l.count || 1), 0);
-          return `<div class="py-1.5 flex justify-between items-center text-xs"><span class="font-bold text-gray-800">${fullName}</span><span class="font-bold text-purple-700">累積奔跑: ${totalCorr} 次</span></div>`;
+          const totalRem = countCorridorReminders(s);
+          return `<div class="py-1.5 flex justify-between items-center text-xs"><span class="font-bold text-gray-800">${fullName}</span><span class="font-bold text-purple-700">累積奔跑: ${totalCorr} 次</span><span class="font-bold text-amber-700">違規提醒: ${totalRem} 次</span></div>`;
         }).join('');
 
         appState.corridorLogs = [];
+        appState.corridorReminderLogs = [];
         document.getElementById('undoCorridorContainer').classList.remove('hidden');
       }
 

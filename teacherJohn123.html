@@ -1404,10 +1404,16 @@
         const dateTypes = dutyTypeMap[currentDate] || {};
         displayEl.innerHTML = assignedNames.map(name => {
           const type = dateTypes[name] || 'normal';
-          if (type === 'late') return `<span class="inline-block bg-orange-100 text-orange-950 border border-orange-300 px-3 py-1 rounded-lg text-lg md:text-xl font-bold">⏰ ${name}</span>`;
-          if (type === 'beh') return `<span class="inline-block bg-rose-100 text-rose-950 border border-rose-300 px-3 py-1 rounded-lg text-lg md:text-xl font-bold">🚨 ${name}</span>`;
-          if (type === 'corridor') return `<span class="inline-block bg-purple-100 text-purple-950 border border-purple-300 px-3 py-1 rounded-lg text-lg md:text-xl font-bold">🏃 ${name}</span>`;
-          return `<span class="inline-block bg-sky-200 text-sky-950 px-3 py-1 rounded-lg text-lg md:text-xl font-bold">${name}</span>`;
+          // 座號數字放大，姓名維持原大小
+          const seatMatch = String(name).match(/^(\d+)\s*(.*)$/);
+          const nameHtml = seatMatch
+            ? `<span class="text-3xl md:text-4xl font-black align-middle">${seatMatch[1]}</span> <span class="align-middle">${seatMatch[2]}</span>`
+            : name;
+          if (type === 'late') return `<span class="inline-block bg-orange-100 text-orange-950 border border-orange-300 px-3 py-1 rounded-lg text-lg md:text-xl font-bold">⏰ ${nameHtml}</span>`;
+          if (type === 'beh') return `<span class="inline-block bg-rose-100 text-rose-950 border border-rose-300 px-3 py-1 rounded-lg text-lg md:text-xl font-bold">🚨 ${nameHtml}</span>`;
+          if (type === 'corridor') return `<span class="inline-block bg-purple-100 text-purple-950 border border-purple-300 px-3 py-1 rounded-lg text-lg md:text-xl font-bold">🏃 ${nameHtml}</span>`;
+          if (type === 'reminder') return `<span class="inline-block bg-amber-100 text-amber-950 border border-amber-300 px-3 py-1 rounded-lg text-lg md:text-xl font-bold">⚠️ ${nameHtml}</span>`;
+          return `<span class="inline-block bg-sky-200 text-sky-950 px-3 py-1 rounded-lg text-lg md:text-xl font-bold">${nameHtml}</span>`;
         }).join('');
       } else {
         displayEl.innerHTML = '<span class="text-gray-400 text-sm font-normal">未安排值日生</span>';

@@ -167,10 +167,10 @@
         </div>
       </div>
 
-      <!-- 未來七日行事曆：從聯絡簿日期的隔天起算 -->
+      <!-- 未來七日行事曆：包含聯絡簿當天，再加未來七天（共八天） -->
       <div class="bg-white p-4 md:p-6 rounded-xl shadow-sm border border-gray-200">
-        <h3 class="font-bold text-base md:text-lg mb-1 text-gray-800 flex items-center gap-2">📅 未來七日行事曆</h3>
-        <p class="text-xs text-gray-500 mb-3 md:mb-4">從聯絡簿日期的隔天起，列出接下來七天的行事曆事項；按「✏️ 修改」可直接更改內容和日期。</p>
+        <h3 class="font-bold text-base md:text-lg mb-1 text-gray-800 flex items-center gap-2">📅 當天與未來七日行事曆</h3>
+        <p class="text-xs text-gray-500 mb-3 md:mb-4">列出聯絡簿當天與未來七天（共八天）的行事曆事項；按「✏️ 修改」可直接更改內容和日期。</p>
         <div id="nextSevenDaysList" class="divide-y divide-gray-100">
           <p class="text-gray-400 text-sm py-2">載入中…</p>
         </div>
@@ -1326,7 +1326,7 @@
       if (typeof renderCalendarList === 'function') renderCalendarList();
     }
 
-    // 未來七日行事曆：從聯絡簿日期的隔天起，列出接下來七天。
+    // 未來七日行事曆：包含聯絡簿當天，再加未來七天（共八天）。
     function renderNextSevenDays() {
       const listContainer = document.getElementById('nextSevenDaysList');
       if (!listContainer) return;
@@ -1366,10 +1366,10 @@
       };
 
       const rows = [];
-      for (let offset = 1; offset <= 7; offset++) {
+      for (let offset = 0; offset <= 7; offset++) {
         const date = new Date(year, month - 1, day + offset);
         const dateStr = getLocalDateString(date);
-        const relativeLabel = offset === 1 ? '明天' : (offset === 2 ? '後天' : '');
+        const relativeLabel = offset === 0 ? '今天' : (offset === 1 ? '明天' : (offset === 2 ? '後天' : ''));
         const dayEvents = events.filter(e => e.date === dateStr);
         const itemsHtml = dayEvents.length > 0
           ? `<ul class="space-y-1.5">${dayEvents.map(renderItem).join('')}

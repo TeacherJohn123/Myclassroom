@@ -1407,7 +1407,7 @@
           // 座號數字放大，姓名維持原大小
           const seatMatch = String(name).match(/^(\d+)\s*(.*)$/);
           const nameHtml = seatMatch
-            ? `<span class="text-5xl md:text-8xl font-black align-middle">${seatMatch[1]}</span> <span class="align-middle">${seatMatch[2]}</span>`
+            ? `<span class="text-5xl md:text-7xl font-black align-middle">${seatMatch[1]}</span> <span class="align-middle">${seatMatch[2]}</span>`
             : name;
           if (type === 'late') return `<span class="inline-block bg-orange-100 text-orange-950 border border-orange-300 px-3 py-1 rounded-lg text-lg md:text-xl font-bold">⏰ ${nameHtml}</span>`;
           if (type === 'beh') return `<span class="inline-block bg-rose-100 text-rose-950 border border-rose-300 px-3 py-1 rounded-lg text-lg md:text-xl font-bold">🚨 ${nameHtml}</span>`;
